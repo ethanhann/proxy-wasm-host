@@ -27,8 +27,9 @@ use wasmtime::AsContextMut;
 use crate::abi::v0_2_1::ForeignCall;
 use crate::abi::v0_2_1::host_functions::Failure;
 use crate::abi::v0_2_1::host_functions::call::{from_embedder, with_stream};
+use crate::abi::v0_2_1::state::HostState;
 use crate::abi::v0_2_1::types::Status;
-use crate::runtime::{GuestPtr, GuestSlice, HostState, split, write_optional_return};
+use crate::runtime::{GuestPtr, GuestSlice, split, write_optional_return};
 
 pub(super) fn proxy_call_foreign_function(
     ctx: &mut impl AsContextMut<Data = HostState>,
@@ -78,10 +79,10 @@ fn wanted(pointer: i32) -> Option<GuestPtr> {
 mod tests {
     use super::*;
     use crate::abi::v0_2_1::AbiAccess;
+    use crate::abi::v0_2_1::state::Instance;
     use crate::abi::v0_2_1::test_support::{
         RecordingStream, bare, engine, hosted, outcome, returned, status, unhosted, write,
     };
-    use crate::runtime::Instance;
 
     const NAME: i32 = 1024;
     const ARGUMENTS: i32 = 1100;

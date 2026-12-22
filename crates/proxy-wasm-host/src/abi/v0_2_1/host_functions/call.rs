@@ -13,10 +13,10 @@ use crate::abi::v0_2_1::AbiAccess;
 use crate::abi::v0_2_1::SharedServices;
 use crate::abi::v0_2_1::host_functions::Failure;
 use crate::abi::v0_2_1::payload::Delivery;
+use crate::abi::v0_2_1::state::HostState;
 use crate::abi::v0_2_1::types::Status;
 use crate::abi::v0_2_1::{ContextId, Invocation, StreamState};
 use crate::codec::pairs::{DecodeError, Pairs, decode_pairs};
-use crate::runtime::HostState;
 
 /// The call an embedder is told about, from a context, whatever callback is
 /// running, and the callout that callback delivers.

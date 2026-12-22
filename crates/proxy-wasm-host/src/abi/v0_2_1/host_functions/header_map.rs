@@ -14,9 +14,10 @@ use crate::abi::v0_2_1::Access;
 use crate::abi::v0_2_1::host_functions::call::{from_embedder, guest_pairs, with_stream};
 use crate::abi::v0_2_1::host_functions::{Failure, Served};
 use crate::abi::v0_2_1::payload::{DeliveredMap, serves_map};
+use crate::abi::v0_2_1::state::HostState;
 use crate::abi::v0_2_1::types::{MapType, Status};
 use crate::header_map::{HeaderMap, encode_map, encoded_size_of};
-use crate::runtime::{GuestPtr, GuestSlice, HostState, split, write_return};
+use crate::runtime::{GuestPtr, GuestSlice, split, write_return};
 
 /// Whether the crate serves this map itself.
 ///
@@ -196,13 +197,14 @@ mod tests {
     use crate::abi::v0_2_1::AbiAccess;
     use crate::abi::v0_2_1::HeaderPairs;
     use crate::abi::v0_2_1::payload::Delivery;
+    use crate::abi::v0_2_1::state::Instance;
     use crate::abi::v0_2_1::test_support::{
         RecordingStream, engine, hosted, hosted_with_limits, instance, outcome, status, write,
     };
     use crate::abi::v0_2_1::{Callback, CalloutId, ContextId, HttpCallResponse};
     use crate::codec::pairs::encode_pairs;
     use crate::codec::pairs::{PairLimits, decode_pairs};
-    use crate::runtime::{Engine, Instance, Limits};
+    use crate::runtime::{Engine, Limits};
 
     const REQUEST: i32 = MapType::HttpRequestHeaders as i32;
     const RESPONSE: i32 = MapType::HttpResponseHeaders as i32;

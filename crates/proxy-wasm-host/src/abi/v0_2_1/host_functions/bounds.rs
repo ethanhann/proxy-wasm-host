@@ -7,8 +7,8 @@
 
 use crate::abi::v0_2_1::AbiAccess;
 use crate::abi::v0_2_1::host_functions::Failure;
+use crate::abi::v0_2_1::state::HostState;
 use crate::abi::v0_2_1::types::Status;
-use crate::runtime::HostState;
 
 /// Refuses a name or a key that is longer than the embedder allows, with
 /// `refusal`.

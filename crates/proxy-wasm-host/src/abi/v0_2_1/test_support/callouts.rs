@@ -3,13 +3,14 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::abi::v0_2_1::AbiAccess;
+use crate::abi::v0_2_1::state::Instance;
 use crate::abi::v0_2_1::test_support::{RecordingSink, instance_with_limits, wat_bytes};
 use crate::abi::v0_2_1::types::Status;
 use crate::abi::v0_2_1::{
     Callback, CalloutId, Callouts, ContextId, GrpcCall, GrpcOpenRefusal, GrpcStream, HttpCall,
     HttpCallRefusal, Invocation, VmServices,
 };
-use crate::runtime::{Engine, Instance, Limits, Module};
+use crate::runtime::{Engine, Limits, Module};
 
 /// What the crate asked the service to do with a gRPC callout.
 #[derive(Debug, Clone, PartialEq, Eq)]

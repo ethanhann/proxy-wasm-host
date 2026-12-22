@@ -8,7 +8,7 @@ use crate::abi::v0_2_1::host_functions::{
     buffer, callout, clock, complete, context, foreign, grpc, header_map, local_response, log,
     metric, property, shared_data, shared_queue, stream, timer,
 };
-use crate::runtime::HostState;
+use crate::abi::v0_2_1::state::HostState;
 
 /// One row of the host function table.
 #[cfg(test)]

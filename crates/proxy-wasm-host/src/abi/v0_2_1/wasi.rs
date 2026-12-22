@@ -22,8 +22,8 @@ use wasmtime::{Caller, Linker};
 use crate::Error;
 use crate::abi::v0_2_1::AbiAccess;
 use crate::abi::v0_2_1::host_functions::log_context;
+use crate::abi::v0_2_1::state::HostState;
 use crate::abi::v0_2_1::types::{LogLevel, WasiClockId, WasiErrno, WasiFdId};
-use crate::runtime::HostState;
 use crate::runtime::{GuestMemory, GuestPtr, GuestSlice, split};
 
 const MODULE: &str = "wasi_snapshot_preview1";

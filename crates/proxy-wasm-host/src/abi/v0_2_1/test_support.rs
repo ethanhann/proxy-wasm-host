@@ -16,10 +16,11 @@ use crate::abi::v0_2_1::Host;
 use crate::abi::v0_2_1::LogSink;
 use crate::abi::v0_2_1::VmServices;
 use crate::abi::v0_2_1::host_functions::Failure;
+use crate::abi::v0_2_1::state::Instance;
 use crate::abi::v0_2_1::types::LogLevel;
 use crate::abi::v0_2_1::types::Status;
 use crate::abi::v0_2_1::{Callback, ContextId, LogContext};
-use crate::runtime::{Engine, EngineConfig, GuestPtr, GuestSlice, Instance, Limits, Module};
+use crate::runtime::{Engine, EngineConfig, GuestPtr, GuestSlice, Limits, Module};
 
 /// One memory page, a stub allocator that returns 1024, and a `_start`.
 pub(crate) const MINIMAL_GUEST: &str = r#"(module

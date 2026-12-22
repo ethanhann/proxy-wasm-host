@@ -16,20 +16,15 @@ use crate::abi::v0_2_1::{
     Callback, ContextId, ContextTable, GuestId, MetricId, QueueId, SharedServices, StreamState,
     VmServices,
 };
-use crate::runtime::HostState;
 pub(crate) use names::SharedName;
 
+/// The store data of an instance of this version.
+pub(crate) type HostState = crate::runtime::HostState<AbiState>;
+
+/// An instance of this version.
+pub(crate) type Instance = crate::runtime::Instance<AbiState>;
+
 /// Reaches the ABI state the store data holds.
-///
-/// The store data keeps it as an opaque value, so the layer that owns the
-/// state is the layer that reads it.
-///
-/// The accessors do not fail.
-/// An instance is built only inside this crate, by `Guest::new` and by the
-/// test aids of this module, and each of them fills the slot through
-/// [`state`](crate::abi::v0_2_1::state).
-/// The runtime tests build an instance with another value in its slot, and
-/// they link no host function of this version, so nothing reads that slot.
 pub(crate) trait AbiAccess {
     fn abi(&self) -> &AbiState;
     fn abi_mut(&mut self) -> &mut AbiState;
@@ -38,14 +33,10 @@ pub(crate) trait AbiAccess {
 impl AbiAccess for HostState {
     fn abi(&self) -> &AbiState {
         self.abi_slot()
-            .downcast_ref()
-            .unwrap_or_else(|| unreachable!("the ABI layer fills the slot of every instance"))
     }
 
     fn abi_mut(&mut self) -> &mut AbiState {
         self.abi_slot_mut()
-            .downcast_mut()
-            .unwrap_or_else(|| unreachable!("the ABI layer fills the slot of every instance"))
     }
 }
 
@@ -384,18 +375,5 @@ mod tests {
             state.abi().current_callback(),
             Some(Callback::RequestHeaders)
         );
-    }
-
-    #[test]
-    #[should_panic(expected = "the ABI layer fills the slot")]
-    fn a_slot_of_another_type_is_reported_as_an_unreachable_state() {
-        // Arrange
-        let state = HostState::new(Box::new(0_u8));
-
-        // Act
-        let _ = state.abi();
-
-        // Assert
-        // The panic is the assertion, which the attribute above states.
     }
 }

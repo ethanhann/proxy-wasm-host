@@ -5,8 +5,8 @@ use wasmtime::AsContextMut;
 use crate::abi::v0_2_1::AbiAccess;
 use crate::abi::v0_2_1::ContextId;
 use crate::abi::v0_2_1::host_functions::Failure;
+use crate::abi::v0_2_1::state::HostState;
 use crate::abi::v0_2_1::types::Status;
-use crate::runtime::HostState;
 
 pub(super) fn proxy_done(ctx: &mut impl AsContextMut<Data = HostState>) -> Result<(), Failure> {
     if ctx

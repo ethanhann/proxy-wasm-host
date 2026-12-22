@@ -1,7 +1,5 @@
 //! The data stored in every instance's wasmtime store.
 
-use std::any::Any;
-
 use wasmtime::{Memory, StoreLimits, TypedFunc};
 
 use crate::codec::pairs::PairLimits;
@@ -12,11 +10,11 @@ use crate::runtime::Limits;
 /// The runtime keeps the cached memory handle, the guest allocator, the store
 /// limits, and the poison flag here, next to the services the embedder
 /// supplied.
-/// Everything the ABI layer keeps is in one opaque slot, which the ABI layer
-/// fills and only the ABI layer reads inside.
+/// Everything the ABI layer keeps is in one slot of type `A`, which the ABI
+/// layer chooses and fills, so the runtime names no type of that layer.
 /// The type is crate-private, so nothing outside the crate can clear the
 /// poison flag or replace the cached handles.
-pub(crate) struct HostState {
+pub(crate) struct HostState<A> {
     store_limits: StoreLimits,
     pair_limits: PairLimits,
     max_shared_names: Option<usize>,
@@ -26,11 +24,11 @@ pub(crate) struct HostState {
     memory: Option<Memory>,
     allocator: Option<TypedFunc<i32, i32>>,
     poisoned: bool,
-    abi: Box<dyn Any + Send>,
+    abi: A,
 }
 
-impl HostState {
-    pub(crate) fn new(abi: Box<dyn Any + Send>) -> Self {
+impl<A> HostState<A> {
+    pub(crate) fn new(abi: A) -> Self {
         Self {
             store_limits: StoreLimits::default(),
             pair_limits: PairLimits::default(),
@@ -111,13 +109,13 @@ impl HostState {
     }
 
     /// The slot the ABI layer filled, which only that layer reads inside.
-    pub(crate) fn abi_slot(&self) -> &(dyn Any + Send) {
-        self.abi.as_ref()
+    pub(crate) fn abi_slot(&self) -> &A {
+        &self.abi
     }
 
     /// The slot the ABI layer filled, which only that layer reads inside.
-    pub(crate) fn abi_slot_mut(&mut self) -> &mut (dyn Any + Send) {
-        self.abi.as_mut()
+    pub(crate) fn abi_slot_mut(&mut self) -> &mut A {
+        &mut self.abi
     }
 }
 
@@ -128,7 +126,7 @@ mod tests {
     #[test]
     fn poison_is_observable() {
         // Arrange
-        let mut state = HostState::new(Box::new(()));
+        let mut state = HostState::new(());
 
         // Act
         state.poison();
@@ -140,7 +138,7 @@ mod tests {
     #[test]
     fn a_new_state_holds_nothing_and_is_not_poisoned() {
         // Arrange
-        let abi = Box::new(());
+        let abi = ();
 
         // Act
         let state = HostState::new(abi);

@@ -16,8 +16,9 @@ use crate::abi::v0_2_1::SharedName;
 use crate::abi::v0_2_1::host_functions::Failure;
 use crate::abi::v0_2_1::host_functions::bounds::{within_name_bytes, within_shared_names};
 use crate::abi::v0_2_1::host_functions::call::{from_embedder, settle, with_shared};
+use crate::abi::v0_2_1::state::HostState;
 use crate::abi::v0_2_1::types::{MetricType, Status};
-use crate::runtime::{GuestPtr, GuestSlice, HostState, split};
+use crate::runtime::{GuestPtr, GuestSlice, split};
 
 pub(super) fn proxy_define_metric(
     ctx: &mut impl AsContextMut<Data = HostState>,
@@ -111,12 +112,13 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
+    use crate::abi::v0_2_1::state::Instance;
     use crate::abi::v0_2_1::test_support::services::{RecordingServices, SharedCall};
     use crate::abi::v0_2_1::test_support::{
         VM_ID, bare, engine, outcome, shared_hosted, shared_hosted_with_limits, status, write,
     };
     use crate::abi::v0_2_1::{InMemoryStore, SharedServices};
-    use crate::runtime::{Instance, Limits};
+    use crate::runtime::Limits;
 
     const NAME: i32 = 1024;
     const RETURN_ID: i32 = 2000;

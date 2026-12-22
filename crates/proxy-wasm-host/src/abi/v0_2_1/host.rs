@@ -7,7 +7,8 @@ use wasmtime::Linker;
 
 use crate::Error;
 use crate::abi::v0_2_1::host_functions;
-use crate::runtime::{Engine, HostState};
+use crate::abi::v0_2_1::state::HostState;
+use crate::runtime::Engine;
 
 /// An engine with the WASI functions and the host functions of ABI v0.2.1
 /// linked.

@@ -7,8 +7,9 @@ use wasmtime::AsContextMut;
 use crate::abi::v0_2_1::LocalResponse;
 use crate::abi::v0_2_1::host_functions::Failure;
 use crate::abi::v0_2_1::host_functions::call::{from_embedder, guest_pairs, with_stream};
+use crate::abi::v0_2_1::state::HostState;
 use crate::abi::v0_2_1::types::Status;
-use crate::runtime::{GuestSlice, HostState, split};
+use crate::runtime::{GuestSlice, split};
 
 /// The value every SDK sends when a response has no gRPC status.
 const NO_GRPC_STATUS: i32 = -1;
@@ -58,12 +59,12 @@ pub(super) fn proxy_send_local_response(
 mod tests {
     use super::*;
     use crate::abi::v0_2_1::AbiAccess;
+    use crate::abi::v0_2_1::state::Instance;
     use crate::abi::v0_2_1::test_support::{
         RecordingStream, bare, engine, hosted, outcome, status, unhosted, write,
     };
     use crate::abi::v0_2_1::{Callback, NoStream};
     use crate::codec::pairs::encode_pairs;
-    use crate::runtime::Instance;
 
     const DETAILS: i32 = 1024;
     const BODY: i32 = 1100;
