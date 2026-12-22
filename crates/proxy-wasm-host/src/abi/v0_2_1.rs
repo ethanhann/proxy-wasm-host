@@ -274,15 +274,15 @@ pub use shared_services::{
 pub use stream_state::values::{ForeignCall, HeaderPairs, LocalResponse};
 pub use stream_state::{Access, Invocation, NoStream, StreamState};
 
-pub(crate) use context::table::ContextTable;
+pub(crate) use context::table::{ContextTable, EntryFacts};
 pub(crate) use state::{AbiAccess, AbiState, SharedName};
 
-/// Builds the ABI state of one instance, boxed for the store data to hold.
+/// Builds the ABI state of one instance, for the store data to hold.
 ///
-/// The runtime keeps this as an opaque value and never reads inside it, so
+/// The runtime holds this as a type parameter and never reads inside it, so
 /// the ABI layer adds state without a change under `runtime/`.
 /// The runtime decides when an instance gets one, and the ABI layer decides
 /// what it is.
-pub(crate) fn state(services: VmServices) -> Box<dyn std::any::Any + Send> {
-    Box::new(AbiState::new(services))
+pub(crate) fn state(services: VmServices) -> AbiState {
+    AbiState::new(services)
 }

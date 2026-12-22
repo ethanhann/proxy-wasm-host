@@ -23,8 +23,9 @@ impl<H: StreamState> CallScope<'_, H> {
     /// [common runtime failures](CallScope#the-common-runtime-failures).
     pub fn on_done(&mut self, context: ContextId) -> Result<bool, GuestError> {
         self.guest.require_live()?;
-        self.require_served_stream(context)?;
-        prologue::require(self.guest, context)?;
+        let facts = prologue::lookup_facts(self.guest, context);
+        self.require_served_stream(context, facts)?;
+        prologue::require_known(context, facts)?;
         let value = prologue::run(
             self.guest,
             context,
@@ -57,8 +58,9 @@ impl<H: StreamState> CallScope<'_, H> {
     /// [common runtime failures](CallScope#the-common-runtime-failures).
     pub fn on_log(&mut self, context: ContextId) -> Result<(), GuestError> {
         self.guest.require_live()?;
-        self.require_served_stream(context)?;
-        prologue::require_done(self.guest, context)?;
+        let facts = prologue::lookup_facts(self.guest, context);
+        self.require_served_stream(context, facts)?;
+        prologue::require_done(context, prologue::require_known(context, facts)?)?;
         prologue::run(
             self.guest,
             context,
@@ -106,10 +108,12 @@ impl<H: StreamState> CallScope<'_, H> {
     /// each one and build a new guest.
     pub fn on_delete(&mut self, context: ContextId) -> Result<Vec<CalloutId>, GuestError> {
         self.guest.require_live()?;
-        self.require_served_stream(context)?;
-        prologue::require_deletable(self.guest, context)?;
+        let facts = prologue::lookup_facts(self.guest, context);
+        self.require_served_stream(context, facts)?;
+        let facts = prologue::require_known(context, facts)?;
+        prologue::require_deletable(self.guest, context, facts)?;
         self.mark_deleting(Some(context));
-        let ended = self.delete(context);
+        let ended = self.delete(context, facts.parent);
         self.mark_deleting(None);
         ended
     }
@@ -122,8 +126,11 @@ impl<H: StreamState> CallScope<'_, H> {
             .set_deleting(context);
     }
 
-    fn delete(&mut self, context: ContextId) -> Result<Vec<CalloutId>, GuestError> {
-        let root = self.guest.context_parent(context);
+    fn delete(
+        &mut self,
+        context: ContextId,
+        root: Option<ContextId>,
+    ) -> Result<Vec<CalloutId>, GuestError> {
         let mut ended = match root {
             None => fail_open_callouts(self.guest, context, context)?,
             Some(_) => Vec::new(),

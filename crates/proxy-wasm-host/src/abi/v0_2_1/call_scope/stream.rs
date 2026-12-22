@@ -13,7 +13,8 @@ use crate::abi::v0_2_1::call_scope::{CallScope, prologue};
 use crate::abi::v0_2_1::guest::Select;
 use crate::abi::v0_2_1::types::{Action, BufferType};
 use crate::abi::v0_2_1::{
-    Callback, ContextId, ContextProblem, ContextType, GuestError, StreamKind, StreamState,
+    Callback, ContextId, ContextProblem, ContextType, EntryFacts, GuestError, StreamKind,
+    StreamState,
 };
 
 impl<H: StreamState> CallScope<'_, H> {
@@ -24,8 +25,12 @@ impl<H: StreamState> CallScope<'_, H> {
     /// another request would give the guest the data of the wrong one.
     /// Applies the one stream rule to a stream context, and lets a root
     /// context through.
-    pub(super) fn require_served_stream(&mut self, context: ContextId) -> Result<(), GuestError> {
-        if self.guest.context_type(context) == Some(ContextType::Stream) {
+    pub(super) fn require_served_stream(
+        &mut self,
+        context: ContextId,
+        facts: Option<EntryFacts>,
+    ) -> Result<(), GuestError> {
+        if facts.is_some_and(|facts| facts.context_type == ContextType::Stream) {
             self.require_served(context)?;
         }
         Ok(())
@@ -80,18 +85,19 @@ impl<H: StreamState> CallScope<'_, H> {
         params: P,
     ) -> Result<Action, GuestError> {
         self.guest.require_live()?;
-        prologue::require_stream(self.guest, context)?;
+        let facts = prologue::require_known(context, prologue::lookup_facts(self.guest, context))?;
+        prologue::require_stream(context, facts)?;
         prologue::accepted(self.guest, context)?;
-        prologue::require_stream_kind(self.guest, context, kind)?;
+        prologue::require_stream_kind(context, facts, kind)?;
         self.require_served(context)?;
-        prologue::record_stream_kind(self.guest, context, kind);
         let default = i32::from(Action::Continue);
         self.guest
             .instance_mut()
             .state_mut()
             .abi_mut()
             .set_announced(announced);
-        let value = prologue::run(self.guest, context, callback, select, params, default);
+        let value =
+            prologue::run_stream(self.guest, context, kind, callback, select, params, default);
         self.guest
             .instance_mut()
             .state_mut()
@@ -111,12 +117,12 @@ impl<H: StreamState> CallScope<'_, H> {
     ) -> Result<(), GuestError> {
         let kind = StreamKind::Tcp;
         self.guest.require_live()?;
-        prologue::require_stream(self.guest, context)?;
+        let facts = prologue::require_known(context, prologue::lookup_facts(self.guest, context))?;
+        prologue::require_stream(context, facts)?;
         prologue::accepted(self.guest, context)?;
-        prologue::require_stream_kind(self.guest, context, kind)?;
+        prologue::require_stream_kind(context, facts, kind)?;
         self.require_served(context)?;
-        prologue::record_stream_kind(self.guest, context, kind);
-        prologue::run(self.guest, context, callback, select, params, ())?;
+        prologue::run_stream(self.guest, context, kind, callback, select, params, ())?;
         Ok(())
     }
 
