@@ -17,6 +17,17 @@ See [areweproxyyet.github.io](https://areweproxyyet.github.io/) for a list of pr
 cargo add proxy-wasm-host
 ```
 
+## Build profile
+
+Each guest call runs faster when this crate builds as one codegen unit, because the wasmtime code it calls can then inline into it.
+This causes the crate to take longer to build.
+To make that trade, add this to the root `Cargo.toml` of your workspace:
+
+```toml
+[profile.release.package.proxy-wasm-host]
+codegen-units = 1
+```
+
 ## Usage
 
 To run a plugin you compile it into a `Module`, link the host functions once with `Host`, and bind a `Guest` to both.
