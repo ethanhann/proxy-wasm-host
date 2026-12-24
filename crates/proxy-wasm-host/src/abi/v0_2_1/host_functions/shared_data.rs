@@ -9,8 +9,9 @@ use crate::abi::v0_2_1::AbiAccess;
 use crate::abi::v0_2_1::host_functions::Failure;
 use crate::abi::v0_2_1::host_functions::bounds::within_name_bytes;
 use crate::abi::v0_2_1::host_functions::call::{from_embedder, with_shared};
+use crate::abi::v0_2_1::state::HostState;
 use crate::abi::v0_2_1::types::Status;
-use crate::runtime::{GuestPtr, GuestSlice, HostState, split, write_return};
+use crate::runtime::{GuestPtr, GuestSlice, split, write_return};
 
 pub(super) fn proxy_set_shared_data(
     ctx: &mut impl AsContextMut<Data = HostState>,
@@ -72,13 +73,14 @@ mod tests {
 
     use super::*;
     use crate::abi::v0_2_1::AbiAccess;
+    use crate::abi::v0_2_1::state::Instance;
     use crate::abi::v0_2_1::test_support::services::{RecordingServices, SharedCall};
     use crate::abi::v0_2_1::test_support::{
         VM_ID, bare, engine, outcome, returned, shared_hosted, shared_hosted_with_limits, status,
         write,
     };
     use crate::abi::v0_2_1::{ContextId, GuestId, InMemoryStore, Invocation, SharedServices};
-    use crate::runtime::{GuestPtr, Instance, Limits};
+    use crate::runtime::{GuestPtr, Limits};
 
     const KEY: i32 = 1024;
     const VALUE: i32 = 1100;

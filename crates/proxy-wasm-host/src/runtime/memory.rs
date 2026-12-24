@@ -218,9 +218,9 @@ fn word<const N: usize>(bytes: &[u8]) -> [u8; N] {
 /// # Errors
 ///
 /// Returns [`Error::MissingMemory`] before the memory handle is cached.
-pub(crate) fn split<C: AsContextMut<Data = HostState>>(
+pub(crate) fn split<A: 'static, C: AsContextMut<Data = HostState<A>>>(
     ctx: &mut C,
-) -> Result<(GuestMemory<'_>, &mut HostState), Error> {
+) -> Result<(GuestMemory<'_>, &mut HostState<A>), Error> {
     let memory = ctx
         .as_context()
         .data()

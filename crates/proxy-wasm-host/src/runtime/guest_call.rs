@@ -37,7 +37,7 @@ impl Budget {
     }
 
     /// Applies the budget to `store` before a call.
-    pub(crate) fn refill(self, store: &mut Store<HostState>) -> Result<(), Error> {
+    pub(crate) fn refill<A: 'static>(self, store: &mut Store<HostState<A>>) -> Result<(), Error> {
         store.set_epoch_deadline(self.epoch_ticks);
         if let Some(fuel) = self.fuel {
             store.set_fuel(fuel).map_err(|source| Error::Config {
@@ -52,8 +52,8 @@ impl Budget {
 ///
 /// The store and the function are borrowed apart, so a callback cached next
 /// to the store can be called without a clone.
-pub(crate) fn call_on<P: WasmParams, R: WasmResults>(
-    store: &mut Store<HostState>,
+pub(crate) fn call_on<A: 'static, P: WasmParams, R: WasmResults>(
+    store: &mut Store<HostState<A>>,
     budget: Budget,
     func: &TypedFunc<P, R>,
     params: P,
@@ -67,7 +67,7 @@ pub(crate) fn call_on<P: WasmParams, R: WasmResults>(
 }
 
 /// Poisons `state`, maps `error`, and logs the failure once.
-pub(crate) fn fail(state: &mut HostState, error: wasmtime::Error) -> Error {
+pub(crate) fn fail<A>(state: &mut HostState<A>, error: wasmtime::Error) -> Error {
     state.poison();
     let mapped = map_guest_error(error);
     tracing::warn!(error = %mapped, "guest call failed, instance poisoned");
@@ -165,7 +165,7 @@ mod tests {
         instance.state_mut().poison();
 
         // Act
-        let called = call_on::<i32, i32>(instance.store_mut(), budget, &allocator, 1);
+        let called = call_on::<_, i32, i32>(instance.store_mut(), budget, &allocator, 1);
 
         // Assert
         assert!(matches!(called, Err(Error::Poisoned)));

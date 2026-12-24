@@ -20,14 +20,14 @@ const MEMORY_EXPORT: &str = "memory";
 /// Every later call then returns [`Error::Poisoned`], and a new instance
 /// from the same module is the recovery.
 /// Dropping the instance releases the guest memory.
-pub(crate) struct Instance {
-    store: Store<HostState>,
+pub(crate) struct Instance<A: 'static> {
+    store: Store<HostState<A>>,
     inner: wasmtime::Instance,
     module: Module,
     budget: Budget,
 }
 
-impl Instance {
+impl<A: Send + 'static> Instance<A> {
     /// Instantiates `module`, resolves its memory and allocator, and runs its
     /// start sequence.
     ///
@@ -49,9 +49,9 @@ impl Instance {
     /// fails.
     pub(crate) fn new(
         engine: &Engine,
-        linker: &Linker<HostState>,
+        linker: &Linker<HostState<A>>,
         module: &Module,
-        abi: Box<dyn std::any::Any + Send>,
+        abi: A,
         limits: &Limits,
     ) -> Result<Self, Error> {
         if limits.fuel().is_some() && !engine.fuel_enabled() {
@@ -78,7 +78,9 @@ impl Instance {
         store.data_mut().set_store_limits(builder.build());
         store.data_mut().set_guest_limits(limits);
         store.limiter(
-            |state: &mut HostState| -> &mut dyn wasmtime::ResourceLimiter { state.store_limits() },
+            |state: &mut HostState<A>| -> &mut dyn wasmtime::ResourceLimiter {
+                state.store_limits()
+            },
         );
 
         let inner = linker
@@ -124,12 +126,12 @@ impl Instance {
     }
 
     /// The store data.
-    pub(crate) fn state(&self) -> &HostState {
+    pub(crate) fn state(&self) -> &HostState<A> {
         self.store.data()
     }
 
     /// The store data, for a change.
-    pub(crate) fn state_mut(&mut self) -> &mut HostState {
+    pub(crate) fn state_mut(&mut self) -> &mut HostState<A> {
         self.store.data_mut()
     }
 
@@ -140,7 +142,7 @@ impl Instance {
     /// poison the instance on failure, so production code uses
     /// [`Instance::call`].
     #[cfg(test)]
-    pub(crate) fn store_mut(&mut self) -> &mut Store<HostState> {
+    pub(crate) fn store_mut(&mut self) -> &mut Store<HostState<A>> {
         &mut self.store
     }
 
@@ -290,8 +292,7 @@ mod tests {
     fn burn_cost(engine: &Engine, wat: &str) -> u64 {
         let module = Module::new(engine, &wat_bytes(wat)).unwrap();
         let limits = Limits::new().with_fuel(u64::from(u32::MAX));
-        let mut instance =
-            Instance::new(engine, &linker(engine), &module, Box::new(()), &limits).unwrap();
+        let mut instance = Instance::new(engine, &linker(engine), &module, (), &limits).unwrap();
         let before = instance.store_mut().get_fuel().unwrap();
         instance.call::<(), i32>("burn", ()).unwrap();
         before - instance.store_mut().get_fuel().unwrap()
@@ -316,20 +317,28 @@ mod tests {
     ///
     /// The guest moves the clock itself, so a deadline can pass during a call
     /// with no second thread and no sleep.
-    fn ticking_linker(engine: &Engine) -> Linker<HostState> {
+    fn ticking_linker(engine: &Engine) -> Linker<HostState<()>> {
         let mut linker = linker(engine);
         linker
-            .func_wrap("env", "tick", |caller: wasmtime::Caller<'_, HostState>| {
-                caller.engine().increment_epoch();
-            })
+            .func_wrap(
+                "env",
+                "tick",
+                |caller: wasmtime::Caller<'_, HostState<()>>| {
+                    caller.engine().increment_epoch();
+                },
+            )
             .unwrap();
         linker
     }
 
     fn assert_send<T: Send>() {}
 
+    fn assert_instance_is_send<A: Send + 'static>() {
+        assert_send::<Instance<A>>();
+    }
+
     const _: () = {
-        let _ = assert_send::<Instance>;
+        let _ = assert_instance_is_send::<()>;
     };
 
     #[test]
@@ -387,7 +396,7 @@ mod tests {
         let foreign = linker(&other);
 
         // Act
-        let result = Instance::new(&engine, &foreign, &module, Box::new(()), &Limits::default());
+        let result = Instance::new(&engine, &foreign, &module, (), &Limits::default());
 
         // Assert
         assert!(matches!(result, Err(Error::Instantiate { .. })));
@@ -404,8 +413,7 @@ mod tests {
         let limits = Limits::new().with_fuel(12_345);
 
         // Act
-        let mut instance =
-            Instance::new(&engine, &linker(&engine), &module, Box::new(()), &limits).unwrap();
+        let mut instance = Instance::new(&engine, &linker(&engine), &module, (), &limits).unwrap();
 
         // Assert
         assert_eq!(instance.store_mut().get_fuel().ok(), Some(12_345));
@@ -590,7 +598,7 @@ mod tests {
             })
             .unwrap();
         let mut instance =
-            Instance::new(&engine, &linker, &module, Box::new(()), &Limits::default()).unwrap();
+            Instance::new(&engine, &linker, &module, (), &Limits::default()).unwrap();
 
         // Act
         let result = instance.call::<(), ()>("leave", ());
@@ -629,8 +637,7 @@ mod tests {
         let engine = engine();
         let module = Module::new(&engine, &wat_bytes(GROWING_TABLE)).unwrap();
         let limits = Limits::new().with_table_elements(100);
-        let mut instance =
-            Instance::new(&engine, &linker(&engine), &module, Box::new(()), &limits).unwrap();
+        let mut instance = Instance::new(&engine, &linker(&engine), &module, (), &limits).unwrap();
 
         // Act
         let answers = (
@@ -653,7 +660,7 @@ mod tests {
         let module = Module::new(&engine, &wat_bytes(TICKING)).unwrap();
         let limits = Limits::new().with_cpu_time(Duration::from_millis(10));
         let linker = ticking_linker(&engine);
-        let mut instance = Instance::new(&engine, &linker, &module, Box::new(()), &limits).unwrap();
+        let mut instance = Instance::new(&engine, &linker, &module, (), &limits).unwrap();
 
         // Act
         let result = instance.call::<(), i32>("burn", ());
@@ -677,8 +684,7 @@ mod tests {
         let engine = engine();
         let module = Module::new(&engine, &wat_bytes(MINIMAL_GUEST)).unwrap();
         let limits = Limits::new().with_cpu_time(Duration::from_millis(10));
-        let mut instance =
-            Instance::new(&engine, &linker(&engine), &module, Box::new(()), &limits).unwrap();
+        let mut instance = Instance::new(&engine, &linker(&engine), &module, (), &limits).unwrap();
         for _ in 0..5 {
             engine.increment_epoch();
         }
@@ -702,8 +708,7 @@ mod tests {
         for _ in 0..100 {
             engine.increment_epoch();
         }
-        let mut fresh =
-            Instance::new(&engine, &linker(&engine), &module, Box::new(()), &limits).unwrap();
+        let mut fresh = Instance::new(&engine, &linker(&engine), &module, (), &limits).unwrap();
 
         // Act
         let result = fresh.call::<(i32,), i32>("proxy_on_memory_allocate", (1,));
@@ -718,8 +723,7 @@ mod tests {
         let engine = metered_engine();
         let module = Module::new(&engine, &wat_bytes(BOUNDED)).unwrap();
         let limits = Limits::new().with_fuel(burn_cost(&engine, BOUNDED) / 4);
-        let mut instance =
-            Instance::new(&engine, &linker(&engine), &module, Box::new(()), &limits).unwrap();
+        let mut instance = Instance::new(&engine, &linker(&engine), &module, (), &limits).unwrap();
 
         // Act
         let result = instance.call::<(), i32>("burn", ());
@@ -737,8 +741,7 @@ mod tests {
         let engine = metered_engine();
         let module = Module::new(&engine, &wat_bytes(BOUNDED)).unwrap();
         let limits = Limits::new().with_fuel(one_call_of(&engine, BOUNDED));
-        let mut instance =
-            Instance::new(&engine, &linker(&engine), &module, Box::new(()), &limits).unwrap();
+        let mut instance = Instance::new(&engine, &linker(&engine), &module, (), &limits).unwrap();
         instance.call::<(), i32>("burn", ()).unwrap();
 
         // Act
@@ -759,7 +762,7 @@ mod tests {
         let limits = Limits::new();
 
         // Act
-        let result = Instance::new(&engine, &linker(&engine), &module, Box::new(()), &limits);
+        let result = Instance::new(&engine, &linker(&engine), &module, (), &limits);
 
         // Assert
         assert!(
@@ -777,7 +780,7 @@ mod tests {
         let limits = Limits::new().with_fuel(1);
 
         // Act
-        let result = Instance::new(&engine, &linker(&engine), &module, Box::new(()), &limits);
+        let result = Instance::new(&engine, &linker(&engine), &module, (), &limits);
 
         // Assert
         assert!(matches!(result, Err(Error::Config { .. })));
@@ -816,8 +819,7 @@ mod tests {
             (func (export "grow") (result i32) (memory.grow (i32.const 1))))"#;
         let module = Module::new(&engine, &wat_bytes(wat)).unwrap();
         let limits = Limits::new().with_memory_bytes(65_536);
-        let mut instance =
-            Instance::new(&engine, &linker(&engine), &module, Box::new(()), &limits).unwrap();
+        let mut instance = Instance::new(&engine, &linker(&engine), &module, (), &limits).unwrap();
 
         // Act
         let grown = instance.call::<(), i32>("grow", ());

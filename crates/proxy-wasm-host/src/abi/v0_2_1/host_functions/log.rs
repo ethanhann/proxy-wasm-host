@@ -10,8 +10,9 @@ use wasmtime::AsContextMut;
 use crate::abi::v0_2_1::AbiAccess;
 use crate::abi::v0_2_1::host_functions::Failure;
 use crate::abi::v0_2_1::host_functions::log_context::log_context;
+use crate::abi::v0_2_1::state::HostState;
 use crate::abi::v0_2_1::types::LogLevel;
-use crate::runtime::{GuestPtr, GuestSlice, HostState, split};
+use crate::runtime::{GuestPtr, GuestSlice, split};
 
 pub(super) fn proxy_log(
     ctx: &mut impl AsContextMut<Data = HostState>,
@@ -59,10 +60,11 @@ mod tests {
     use std::borrow::Cow;
 
     use crate::abi::v0_2_1::payload::Delivery;
+    use crate::abi::v0_2_1::state::Instance;
     use crate::abi::v0_2_1::{
         AbiAccess, Callback, CalloutId, ContextId, LogSink, PluginConfig, VmServices,
     };
-    use crate::runtime::{Instance, Limits, Module};
+    use crate::runtime::{Limits, Module};
 
     const LOGGER: &str = r#"(module
         (import "env" "proxy_log" (func $log (param i32 i32 i32) (result i32)))
@@ -397,7 +399,7 @@ mod tests {
         assert_eq!(result, Status::InvalidMemoryAccess);
     }
 
-    fn read_level(instance: &mut crate::runtime::Instance, at: u32) -> LogLevel {
+    fn read_level(instance: &mut crate::abi::v0_2_1::state::Instance, at: u32) -> LogLevel {
         let value = instance
             .memory()
             .unwrap()

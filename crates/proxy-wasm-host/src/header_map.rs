@@ -9,8 +9,12 @@
 //! You can therefore implement the trait on a map that computes its keys as
 //! well as on stored pairs.
 
+mod bytes;
+
 use std::borrow::Cow;
 use std::ops::ControlFlow;
+
+use bytes::PairBytes;
 
 use crate::NotAllowed;
 use crate::codec::pairs::{
@@ -156,9 +160,11 @@ pub(crate) fn encode_map(map: &dyn HeaderMap) -> Result<Vec<u8>, EncodeError> {
 /// `set` puts its single pair at the position of the first pair it removed.
 /// When the key was absent, `set` appends.
 /// `len` reads the vector length directly instead of walking the pairs.
+/// A short key or value is held inside its pair, so a write of a short pair
+/// allocates nothing beyond the vector of pairs.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct VecHeaderMap {
-    pairs: Vec<(Vec<u8>, Vec<u8>)>,
+    pairs: Vec<(PairBytes, PairBytes)>,
 }
 
 impl HeaderMap for VecHeaderMap {
@@ -171,7 +177,7 @@ impl HeaderMap for VecHeaderMap {
 
     fn for_each_pair(&self, f: &mut PairVisitor<'_>) -> ControlFlow<()> {
         for (k, v) in &self.pairs {
-            f(k, v)?;
+            f(k.as_slice(), v.as_slice())?;
         }
         ControlFlow::Continue(())
     }
@@ -186,17 +192,19 @@ impl HeaderMap for VecHeaderMap {
                 return false;
             }
             kept_one = true;
-            *v = value.to_vec();
+            *v = PairBytes::copy_of(value);
             true
         });
         if !kept_one {
-            self.pairs.push((key.to_vec(), value.to_vec()));
+            self.pairs
+                .push((PairBytes::copy_of(key), PairBytes::copy_of(value)));
         }
         Ok(())
     }
 
     fn add(&mut self, key: &[u8], value: &[u8]) -> Result<(), NotAllowed> {
-        self.pairs.push((key.to_vec(), value.to_vec()));
+        self.pairs
+            .push((PairBytes::copy_of(key), PairBytes::copy_of(value)));
         Ok(())
     }
 
@@ -208,7 +216,7 @@ impl HeaderMap for VecHeaderMap {
     fn replace_all(&mut self, pairs: &[(&[u8], &[u8])]) -> Result<(), NotAllowed> {
         self.pairs = pairs
             .iter()
-            .map(|(k, v)| (k.to_vec(), v.to_vec()))
+            .map(|(k, v)| (PairBytes::copy_of(k), PairBytes::copy_of(v)))
             .collect();
         Ok(())
     }
@@ -221,14 +229,19 @@ impl HeaderMap for VecHeaderMap {
 impl FromIterator<(Vec<u8>, Vec<u8>)> for VecHeaderMap {
     fn from_iter<I: IntoIterator<Item = (Vec<u8>, Vec<u8>)>>(iter: I) -> Self {
         Self {
-            pairs: iter.into_iter().collect(),
+            pairs: iter
+                .into_iter()
+                .map(|(k, v)| (PairBytes::from(k), PairBytes::from(v)))
+                .collect(),
         }
     }
 }
 
+/// The conversion keeps the buffer of a long key or value and copies a short
+/// one into its pair.
 impl From<Vec<(Vec<u8>, Vec<u8>)>> for VecHeaderMap {
     fn from(pairs: Vec<(Vec<u8>, Vec<u8>)>) -> Self {
-        Self { pairs }
+        pairs.into_iter().collect()
     }
 }
 
@@ -577,5 +590,51 @@ mod tests {
 
         // Assert
         assert_eq!(observed, [(0, true), (2, false), (5, false)]);
+    }
+
+    #[test]
+    fn a_set_across_the_inline_capacity_keeps_the_bytes_of_every_pair() {
+        // Arrange
+        let short = [b'a'; 22];
+        let long = [b'b'; 23];
+        let mut map = VecHeaderMap::from(vec![(long.to_vec(), short.to_vec())]);
+        map.add(&short, &long).unwrap();
+        map.set(&long, &long).unwrap();
+
+        // Act
+        map.set(&short, &short).unwrap();
+
+        // Assert
+        assert_eq!(
+            map.pairs(),
+            vec![
+                (long.to_vec(), long.to_vec()),
+                (short.to_vec(), short.to_vec()),
+            ]
+        );
+        assert_eq!(map.get(&long).as_deref(), Some(long.as_slice()));
+        assert_eq!(map.get(&short).as_deref(), Some(short.as_slice()));
+    }
+
+    #[test]
+    fn a_replace_all_across_the_inline_capacity_keeps_the_bytes_of_every_pair() {
+        // Arrange
+        let short = [b'c'; 22];
+        let long = [b'd'; 23];
+        let mut map = VecHeaderMap::default();
+
+        // Act
+        map.replace_all(&[(&short, &long), (&long, &short)])
+            .unwrap();
+
+        // Assert
+        assert_eq!(
+            map.pairs(),
+            vec![
+                (short.to_vec(), long.to_vec()),
+                (long.to_vec(), short.to_vec()),
+            ]
+        );
+        assert_eq!(map.len(), 2);
     }
 }

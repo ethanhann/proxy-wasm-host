@@ -12,9 +12,10 @@ use crate::abi::v0_2_1::callout::Callout;
 use crate::abi::v0_2_1::host_functions::Failure;
 use crate::abi::v0_2_1::host_functions::call::{context, guest_pairs, invocation};
 use crate::abi::v0_2_1::payload::Delivery;
+use crate::abi::v0_2_1::state::HostState;
 use crate::abi::v0_2_1::types::Status;
 use crate::abi::v0_2_1::{CalloutId, CalloutKind, Callouts, HeaderPairs, HttpCall, Invocation};
-use crate::runtime::{GuestPtr, GuestSlice, HostState, split, write_return};
+use crate::runtime::{GuestPtr, GuestSlice, split, write_return};
 
 /// The header names an HTTP call must have, which the ABI requires.
 const REQUIRED_HEADERS: [&[u8]; 3] = [b":authority", b":method", b":path"];
@@ -152,6 +153,7 @@ pub(super) fn proxy_get_status(
 mod tests {
     use super::*;
     use crate::abi::v0_2_1::payload::Delivery;
+    use crate::abi::v0_2_1::state::Instance;
     use crate::abi::v0_2_1::test_support::callouts::{
         RecordingCallouts, callout_hosted, callout_hosted_with_limits, services_with,
     };
@@ -161,7 +163,7 @@ mod tests {
     use crate::abi::v0_2_1::{Callback, CalloutId, HttpCallRefusal, HttpCallResponse, Invocation};
     use crate::codec::pairs::encode_pairs;
     use crate::runtime::Limits;
-    use crate::runtime::{Engine, Instance, Module};
+    use crate::runtime::{Engine, Module};
 
     const GUEST: &str = r#"(module
         (memory (export "memory") 1)

@@ -6,8 +6,10 @@ use std::time::Duration;
 
 use crate::abi::v0_2_1::GuestError;
 use crate::abi::v0_2_1::{
-    Callback, ContextId, ContextProblem, ContextState, ContextType, PluginConfig, StreamKind,
+    ContextId, ContextProblem, ContextState, ContextType, PluginConfig, StreamKind,
 };
+
+mod rejection;
 
 /// The live contexts of one instance.
 #[derive(Debug)]
@@ -16,6 +18,17 @@ pub(crate) struct ContextTable {
     next: NonZeroU32,
     effective: Option<ContextId>,
     vm_rejected: Option<ContextId>,
+    rejected_root_count: usize,
+}
+
+/// A copy of what the table knows about one context, read in one search so
+/// that a callback checks its rules without a search for each one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct EntryFacts {
+    pub(crate) context_type: ContextType,
+    pub(crate) stream_kind: Option<StreamKind>,
+    pub(crate) parent: Option<ContextId>,
+    pub(crate) state: ContextState,
 }
 
 #[derive(Debug)]
@@ -38,7 +51,18 @@ impl ContextTable {
             next: NonZeroU32::MIN,
             effective: None,
             vm_rejected: None,
+            rejected_root_count: 0,
         }
+    }
+
+    /// The facts of `id`, or `None` for a context the table does not hold.
+    pub(crate) fn facts(&self, id: ContextId) -> Option<EntryFacts> {
+        self.entries.get(&id).map(|entry| EntryFacts {
+            context_type: entry.context_type,
+            stream_kind: entry.stream_kind,
+            parent: entry.parent,
+            state: entry.state,
+        })
     }
 
     pub(crate) fn create(&mut self, parent: Option<ContextId>) -> Result<ContextId, GuestError> {
@@ -133,45 +157,22 @@ impl ContextTable {
     }
 
     pub(crate) fn has_children(&self, id: ContextId) -> bool {
-        self.context_type(id) == Some(ContextType::Root)
-            && self.entries.values().any(|entry| entry.parent == Some(id))
+        self.context_type(id) == Some(ContextType::Root) && self.has_streams_under(id)
     }
 
-    pub(crate) fn reject(&mut self, root: ContextId) -> bool {
-        match self.entries.get_mut(&root) {
-            Some(entry) => {
-                entry.rejected = true;
-                true
-            }
-            None => false,
-        }
-    }
-
-    pub(crate) fn is_rejected(&self, id: ContextId) -> bool {
-        self.root_of(id)
-            .and_then(|root| self.entries.get(&root))
-            .is_some_and(|entry| entry.rejected)
-    }
-
-    pub(crate) fn reject_vm(&mut self, root: ContextId) {
-        self.vm_rejected = Some(root);
-    }
-
-    pub(crate) fn vm_rejected(&self) -> Option<ContextId> {
-        self.vm_rejected
-    }
-
-    /// The callback that refused `id`, with a VM rejection outranking a root
-    /// rejection.
-    pub(crate) fn rejection_of(&self, id: ContextId) -> Option<Callback> {
-        if self.vm_rejected.is_some() {
-            return Some(Callback::VmStart);
-        }
-        self.is_rejected(id).then_some(Callback::Configure)
+    /// Whether a stream context names `root` as its parent, by a scan of
+    /// every entry, for a caller that knows `root` is a root context.
+    pub(crate) fn has_streams_under(&self, root: ContextId) -> bool {
+        self.entries
+            .values()
+            .any(|entry| entry.parent == Some(root))
     }
 
     pub(crate) fn remove(&mut self, id: ContextId) -> Option<ContextType> {
         let removed = self.entries.remove(&id)?;
+        if removed.rejected && removed.context_type == ContextType::Root {
+            self.rejected_root_count -= 1;
+        }
         if self.effective == Some(id) {
             self.effective = None;
         }
@@ -188,6 +189,20 @@ impl ContextTable {
             true
         } else {
             false
+        }
+    }
+
+    /// Records the family of the stream context `id` and makes it the
+    /// effective context, in one search, and reports whether the table holds
+    /// it.
+    pub(crate) fn enter_stream(&mut self, id: ContextId, kind: StreamKind) -> bool {
+        match self.entries.get_mut(&id) {
+            Some(entry) => {
+                entry.stream_kind = Some(kind);
+                self.effective = Some(id);
+                true
+            }
+            None => false,
         }
     }
 
@@ -268,6 +283,7 @@ impl ContextTable {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::abi::v0_2_1::Callback;
 
     fn id(value: u32) -> ContextId {
         ContextId::try_from(value).unwrap()
@@ -635,5 +651,117 @@ mod tests {
             None,
             "a context that is gone takes no family"
         );
+    }
+
+    #[test]
+    fn a_root_rejected_after_its_stream_exists_refuses_that_stream() {
+        // Arrange
+        let (mut table, root, stream) = table_with_root_and_stream();
+
+        // Act
+        table.reject(root);
+
+        // Assert
+        assert_eq!(table.rejection_of(stream), Some(Callback::Configure));
+        assert_eq!(table.rejection_of(root), Some(Callback::Configure));
+        assert_eq!(table.rejected_root_count, 1);
+    }
+
+    #[test]
+    fn a_removed_rejected_root_lowers_the_count_to_zero() {
+        // Arrange
+        let mut table = ContextTable::new();
+        let root = table.create(None).unwrap();
+        table.reject(root);
+
+        // Act
+        table.remove(root);
+
+        // Assert
+        assert_eq!(table.rejected_root_count, 0);
+    }
+
+    #[test]
+    fn a_root_rejected_twice_and_removed_leaves_the_count_at_zero() {
+        // Arrange
+        let mut table = ContextTable::new();
+        let root = table.create(None).unwrap();
+        table.reject(root);
+        table.reject(root);
+        let while_held = table.rejected_root_count;
+
+        // Act
+        table.remove(root);
+
+        // Assert
+        assert_eq!(while_held, 1);
+        assert_eq!(table.rejected_root_count, 0);
+    }
+
+    #[test]
+    fn a_removed_rejected_stream_leaves_its_root_rejected() {
+        // Arrange
+        let (mut table, root, stream) = table_with_root_and_stream();
+        let other = table.create(Some(root)).unwrap();
+        table.reject(root);
+        table.reject(stream);
+
+        // Act
+        table.remove(stream);
+
+        // Assert
+        assert_eq!(table.rejected_root_count, 1);
+        assert_eq!(table.rejection_of(other), Some(Callback::Configure));
+        assert_eq!(table.rejection_of(root), Some(Callback::Configure));
+    }
+
+    #[test]
+    fn the_facts_of_an_entry_match_its_fields() {
+        // Arrange
+        let (mut table, root, stream) = table_with_root_and_stream();
+        table.set_stream_kind(stream, StreamKind::Http);
+        table.set_state(stream, ContextState::Done);
+
+        // Act
+        let facts = (table.facts(stream), table.facts(root), table.facts(id(9)));
+
+        // Assert
+        assert_eq!(
+            facts.0,
+            Some(EntryFacts {
+                context_type: ContextType::Stream,
+                stream_kind: Some(StreamKind::Http),
+                parent: Some(root),
+                state: ContextState::Done,
+            })
+        );
+        assert_eq!(
+            facts.1,
+            Some(EntryFacts {
+                context_type: ContextType::Root,
+                stream_kind: None,
+                parent: None,
+                state: ContextState::Active,
+            })
+        );
+        assert_eq!(facts.2, None);
+    }
+
+    #[test]
+    fn entering_a_stream_records_its_family_and_makes_it_effective() {
+        // Arrange
+        let (mut table, root, stream) = table_with_root_and_stream();
+        table.set_effective(root);
+
+        // Act
+        let entered = (
+            table.enter_stream(stream, StreamKind::Tcp),
+            table.enter_stream(id(9), StreamKind::Http),
+        );
+
+        // Assert
+        assert_eq!(entered, (true, false));
+        assert_eq!(table.stream_kind(stream), Some(StreamKind::Tcp));
+        assert_eq!(table.effective(), Some(stream));
     }
 }

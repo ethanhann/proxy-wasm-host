@@ -4,6 +4,7 @@ use wasmtime::{WasmParams, WasmResults};
 
 use crate::Error;
 use crate::abi::v0_2_1::AbiAccess;
+use crate::abi::v0_2_1::EntryFacts;
 use crate::abi::v0_2_1::GuestError;
 use crate::abi::v0_2_1::guest::Select;
 use crate::abi::v0_2_1::{
@@ -30,29 +31,49 @@ pub(super) fn require_root(guest: &Guest, context: ContextId) -> Result<(), Gues
     }
 }
 
-pub(super) fn require_stream(guest: &Guest, context: ContextId) -> Result<(), GuestError> {
-    match require(guest, context)? {
+/// The facts of `context` from one search of the table, or `None` for a
+/// context the table does not hold.
+pub(super) fn lookup_facts(guest: &Guest, context: ContextId) -> Option<EntryFacts> {
+    guest.instance().state().abi().contexts().facts(context)
+}
+
+/// The facts of a context the table holds, or [`ContextProblem::Unknown`]
+/// when the table does not hold it.
+pub(super) fn require_known(
+    context: ContextId,
+    facts: Option<EntryFacts>,
+) -> Result<EntryFacts, GuestError> {
+    facts.ok_or_else(|| problem(context, ContextProblem::Unknown))
+}
+
+/// Refuses a context that is not a stream context.
+pub(super) fn require_stream(context: ContextId, facts: EntryFacts) -> Result<(), GuestError> {
+    match facts.context_type {
         ContextType::Stream => Ok(()),
         ContextType::Root => Err(problem(context, ContextProblem::NotStream)),
     }
 }
 
-pub(super) fn require_done(guest: &Guest, context: ContextId) -> Result<(), GuestError> {
-    require(guest, context)?;
-    match guest.context_state(context) {
-        Some(ContextState::Done) => Ok(()),
+pub(super) fn require_done(context: ContextId, facts: EntryFacts) -> Result<(), GuestError> {
+    match facts.state {
+        ContextState::Done => Ok(()),
         _ => Err(problem(context, ContextProblem::NotDone)),
     }
 }
 
-pub(super) fn require_deletable(guest: &Guest, context: ContextId) -> Result<(), GuestError> {
-    require_done(guest, context)?;
-    if guest
-        .instance()
-        .state()
-        .abi()
-        .contexts()
-        .has_children(context)
+pub(super) fn require_deletable(
+    guest: &Guest,
+    context: ContextId,
+    facts: EntryFacts,
+) -> Result<(), GuestError> {
+    require_done(context, facts)?;
+    if facts.context_type == ContextType::Root
+        && guest
+            .instance()
+            .state()
+            .abi()
+            .contexts()
+            .has_streams_under(context)
     {
         return Err(problem(context, ContextProblem::HasChildren));
     }
@@ -65,19 +86,13 @@ pub(super) fn require_deletable(guest: &Guest, context: ContextId) -> Result<(),
 /// both SDKs panic on a callback of the other family, so the crate refuses
 /// the callback before the guest runs.
 /// The family is recorded when a callback reaches the guest, which
-/// [`record_stream_kind`] does.
+/// [`run_stream`] does.
 pub(super) fn require_stream_kind(
-    guest: &Guest,
     context: ContextId,
+    facts: EntryFacts,
     kind: StreamKind,
 ) -> Result<(), GuestError> {
-    match guest
-        .instance()
-        .state()
-        .abi()
-        .contexts()
-        .stream_kind(context)
-    {
+    match facts.stream_kind {
         Some(recorded) if recorded != kind => Err(problem(
             context,
             ContextProblem::WrongStreamKind {
@@ -87,17 +102,6 @@ pub(super) fn require_stream_kind(
         )),
         _ => Ok(()),
     }
-}
-
-/// Records the family of a stream context, which the first callback that
-/// reaches the guest fills.
-pub(super) fn record_stream_kind(guest: &mut Guest, context: ContextId, kind: StreamKind) {
-    guest
-        .instance_mut()
-        .state_mut()
-        .abi_mut()
-        .contexts_mut()
-        .set_stream_kind(context, kind);
 }
 
 pub(super) fn accepted(guest: &Guest, context: ContextId) -> Result<(), GuestError> {
@@ -157,9 +161,48 @@ pub(super) fn run<P: WasmParams, R: WasmResults>(
     params: P,
     default: R,
 ) -> Result<R, Error> {
-    let state = guest.instance_mut().state_mut();
-    state.abi_mut().contexts_mut().set_effective(context);
-    state.abi_mut().set_current_callback(Some(callback));
+    guest
+        .instance_mut()
+        .state_mut()
+        .abi_mut()
+        .contexts_mut()
+        .set_effective(context);
+    call_with_callback(guest, callback, select, params, default)
+}
+
+/// Records the family of a stream context and then runs as [`run`] does.
+///
+/// The first callback that reaches the guest fills the family.
+pub(super) fn run_stream<P: WasmParams, R: WasmResults>(
+    guest: &mut Guest,
+    context: ContextId,
+    kind: StreamKind,
+    callback: Callback,
+    select: Select<P, R>,
+    params: P,
+    default: R,
+) -> Result<R, Error> {
+    guest
+        .instance_mut()
+        .state_mut()
+        .abi_mut()
+        .contexts_mut()
+        .enter_stream(context, kind);
+    call_with_callback(guest, callback, select, params, default)
+}
+
+fn call_with_callback<P: WasmParams, R: WasmResults>(
+    guest: &mut Guest,
+    callback: Callback,
+    select: Select<P, R>,
+    params: P,
+    default: R,
+) -> Result<R, Error> {
+    guest
+        .instance_mut()
+        .state_mut()
+        .abi_mut()
+        .set_current_callback(Some(callback));
     let result = guest.call_callback(select, params, default);
     guest
         .instance_mut()

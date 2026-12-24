@@ -4,7 +4,8 @@ use wasmtime::AsContextMut;
 
 use crate::abi::v0_2_1::AbiAccess;
 use crate::abi::v0_2_1::host_functions::Failure;
-use crate::runtime::{GuestPtr, HostState, split};
+use crate::abi::v0_2_1::state::HostState;
+use crate::runtime::{GuestPtr, split};
 
 pub(super) fn proxy_get_current_time_nanoseconds(
     ctx: &mut impl AsContextMut<Data = HostState>,
@@ -22,12 +23,13 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
+    use crate::abi::v0_2_1::state::Instance;
     use crate::abi::v0_2_1::test_support::{
         RecordingSink, engine, instance_with, outcome, status, wat_bytes,
     };
     use crate::abi::v0_2_1::types::Status;
     use crate::abi::v0_2_1::{Clock, VmServices};
-    use crate::runtime::{GuestPtr, Instance, Module};
+    use crate::runtime::{GuestPtr, Module};
 
     const GUEST: &str = r#"(module
         (import "env" "proxy_get_current_time_nanoseconds" (func $now (param i32) (result i32)))

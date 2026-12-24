@@ -2,8 +2,8 @@
 
 use crate::abi::v0_2_1::AbiAccess;
 use crate::abi::v0_2_1::payload::Delivery;
+use crate::abi::v0_2_1::state::HostState;
 use crate::abi::v0_2_1::{Invocation, LogContext};
-use crate::runtime::HostState;
 
 /// Where one log line came from.
 ///

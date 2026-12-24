@@ -30,9 +30,10 @@ use crate::abi::v0_2_1::callout::Callout;
 use crate::abi::v0_2_1::host_functions::Failure;
 use crate::abi::v0_2_1::host_functions::call::{context, from_embedder, guest_pairs, invocation};
 use crate::abi::v0_2_1::host_functions::callout::open_callout;
+use crate::abi::v0_2_1::state::HostState;
 use crate::abi::v0_2_1::types::Status;
 use crate::abi::v0_2_1::{CalloutId, CalloutKind, GrpcCall, GrpcStream, HeaderPairs};
-use crate::runtime::{GuestPtr, GuestSlice, HostState, split};
+use crate::runtime::{GuestPtr, GuestSlice, split};
 
 /// The metadata of a gRPC callout, which answers `PARSE_FAILURE` when it does
 /// not decode.
@@ -271,6 +272,7 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
+    use crate::abi::v0_2_1::state::Instance;
     use crate::abi::v0_2_1::test_support::callouts::{
         GrpcAsk, RecordingCallouts, callout_hosted, callout_hosted_with_limits, services_with,
     };
@@ -281,7 +283,7 @@ mod tests {
         Callback, Callouts, ContextId, GrpcOpenRefusal, Invocation, VmServices,
     };
     use crate::codec::pairs::encode_pairs;
-    use crate::runtime::{Engine, Instance, Limits, Module};
+    use crate::runtime::{Engine, Limits, Module};
 
     const GUEST: &str = r#"(module
         (memory (export "memory") 1)

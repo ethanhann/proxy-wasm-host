@@ -13,9 +13,10 @@ use crate::abi::v0_2_1::host_functions::Failure;
 use crate::abi::v0_2_1::host_functions::Served;
 use crate::abi::v0_2_1::host_functions::bounds::within_name_bytes;
 use crate::abi::v0_2_1::host_functions::call::{context, from_embedder, with_stream};
+use crate::abi::v0_2_1::state::HostState;
 use crate::abi::v0_2_1::types::Status;
 use crate::codec::path::decode_path;
-use crate::runtime::{GuestPtr, GuestSlice, HostState, split, write_return};
+use crate::runtime::{GuestPtr, GuestSlice, split, write_return};
 
 /// The plugin name, the plugin root id, and the VM id.
 const PLUGIN_NAME: &[u8] = b"plugin_name";
@@ -127,12 +128,13 @@ mod tests {
     use super::*;
     use crate::abi::v0_2_1::PluginConfig;
     use crate::abi::v0_2_1::VmServices;
+    use crate::abi::v0_2_1::state::Instance;
     use crate::abi::v0_2_1::test_support::{
         RecordingSink, RecordingStream, bare, engine, hosted, instance_with, outcome, returned,
         status, unhosted, wat_bytes, write,
     };
     use crate::codec::path::encode_path;
-    use crate::runtime::{Instance, Module};
+    use crate::runtime::Module;
 
     const PATH: i32 = 1024;
     const VALUE: i32 = 1200;

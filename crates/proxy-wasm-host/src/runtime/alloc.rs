@@ -16,8 +16,8 @@ use crate::runtime::memory::{GuestPtr, GuestSlice, split};
 /// Asks the guest allocator for `size` bytes.
 ///
 /// A failure inside the allocator poisons the state, like any guest call.
-pub(crate) fn allocate(
-    ctx: &mut impl AsContextMut<Data = HostState>,
+pub(crate) fn allocate<A: 'static>(
+    ctx: &mut impl AsContextMut<Data = HostState<A>>,
     size: u32,
 ) -> Result<GuestPtr, Error> {
     if ctx.as_context().data().is_poisoned() {
@@ -43,8 +43,8 @@ pub(crate) fn allocate(
 /// An empty value needs no allocation and is reported as an empty range at
 /// address zero, because a conforming allocator may return null for zero
 /// bytes.
-pub(crate) fn write_to_guest(
-    ctx: &mut impl AsContextMut<Data = HostState>,
+pub(crate) fn write_to_guest<A: 'static>(
+    ctx: &mut impl AsContextMut<Data = HostState<A>>,
     bytes: &[u8],
 ) -> Result<GuestSlice, Error> {
     let len = u32::try_from(bytes.len()).map_err(|_| Error::ValueTooLarge { size: bytes.len() })?;
@@ -71,8 +71,8 @@ pub(crate) fn write_to_guest(
 /// [`Error::AllocationFailed`] for a null allocation, [`Error::Poisoned`]
 /// after an earlier failure, and the mapped error when the allocator fails,
 /// which poisons the state.
-pub(crate) fn write_return(
-    ctx: &mut impl AsContextMut<Data = HostState>,
+pub(crate) fn write_return<A: 'static>(
+    ctx: &mut impl AsContextMut<Data = HostState<A>>,
     bytes: &[u8],
     return_data: GuestPtr,
     return_size: GuestPtr,
@@ -96,8 +96,8 @@ pub(crate) fn write_return(
 /// # Errors
 ///
 /// The errors of [`write_return`], for the pointers that are not `None`.
-pub(crate) fn write_optional_return(
-    ctx: &mut impl AsContextMut<Data = HostState>,
+pub(crate) fn write_optional_return<A: 'static>(
+    ctx: &mut impl AsContextMut<Data = HostState<A>>,
     bytes: &[u8],
     return_data: Option<GuestPtr>,
     return_size: Option<GuestPtr>,
@@ -329,7 +329,7 @@ mod tests {
             i32.const 1024)
         (func (export "_start")))"#;
 
-    fn allocator_calls(instance: &mut Instance) -> u8 {
+    fn allocator_calls(instance: &mut Instance<()>) -> u8 {
         instance
             .memory()
             .unwrap()
@@ -502,30 +502,34 @@ mod tests {
 
     /// A linker whose guests can ask the host for an allocation through
     /// `env.take` and can move the epoch through `env.tick`.
-    fn mid_call_linker(engine: &Engine) -> wasmtime::Linker<HostState> {
+    fn mid_call_linker(engine: &Engine) -> wasmtime::Linker<HostState<()>> {
         let mut linker = linker(engine);
         linker
             .func_wrap(
                 "env",
                 "take",
-                |mut caller: wasmtime::Caller<'_, HostState>| -> wasmtime::Result<()> {
+                |mut caller: wasmtime::Caller<'_, HostState<()>>| -> wasmtime::Result<()> {
                     allocate(&mut caller, 16)?;
                     Ok(())
                 },
             )
             .unwrap();
         linker
-            .func_wrap("env", "tick", |caller: wasmtime::Caller<'_, HostState>| {
-                caller.engine().increment_epoch();
-            })
+            .func_wrap(
+                "env",
+                "tick",
+                |caller: wasmtime::Caller<'_, HostState<()>>| {
+                    caller.engine().increment_epoch();
+                },
+            )
             .unwrap();
         linker
     }
 
-    fn mid_call_instance(engine: &Engine, limits: &Limits) -> Instance {
+    fn mid_call_instance(engine: &Engine, limits: &Limits) -> Instance<()> {
         let module = Module::new(engine, &wat_bytes(ALLOCATES_MID_CALL)).unwrap();
         let linker = mid_call_linker(engine);
-        Instance::new(engine, &linker, &module, Box::new(()), limits).unwrap()
+        Instance::new(engine, &linker, &module, (), limits).unwrap()
     }
 
     /// The fuel one call of `fuel_once` costs on this engine, measured so a

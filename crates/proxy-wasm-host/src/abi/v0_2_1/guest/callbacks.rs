@@ -4,7 +4,7 @@ use wasmtime::TypedFunc;
 
 use crate::Error;
 use crate::abi::v0_2_1::Callback;
-use crate::runtime::Instance;
+use crate::abi::v0_2_1::state::Instance;
 
 /// `proxy_on_http_call_response`, which takes the plugin context, the callout,
 /// and the three counts.

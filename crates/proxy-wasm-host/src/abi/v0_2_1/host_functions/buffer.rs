@@ -15,9 +15,10 @@ use crate::abi::v0_2_1::host_functions::Failure;
 use crate::abi::v0_2_1::host_functions::Served;
 use crate::abi::v0_2_1::host_functions::call::{context, from_embedder, with_stream};
 use crate::abi::v0_2_1::payload::{DeliveredBuffer, serves_buffer};
+use crate::abi::v0_2_1::state::HostState;
 use crate::abi::v0_2_1::types::{BufferType, Status};
 use crate::buffer::clamp_range;
-use crate::runtime::{GuestPtr, GuestSlice, HostState, split, write_return};
+use crate::runtime::{GuestPtr, GuestSlice, split, write_return};
 use crate::{Buffer, NotAllowed};
 
 /// Where the bytes of one buffer come from.
@@ -246,13 +247,14 @@ mod tests {
 
     use super::*;
     use crate::abi::v0_2_1::VmServices;
+    use crate::abi::v0_2_1::state::Instance;
     use crate::abi::v0_2_1::test_support::{
         RecordingSink, RecordingStream, bare, engine, hosted, instance_with, outcome, status,
         unhosted, wat_bytes, write,
     };
     use crate::abi::v0_2_1::types::PeerType;
     use crate::abi::v0_2_1::{Access, CalloutId, ContextId, HttpCallResponse, PluginConfig};
-    use crate::runtime::{GuestSlice, Instance, Module};
+    use crate::runtime::{GuestSlice, Module};
 
     const BODY: i32 = BufferType::HttpRequestBody as i32;
     const VM: i32 = BufferType::VmConfiguration as i32;

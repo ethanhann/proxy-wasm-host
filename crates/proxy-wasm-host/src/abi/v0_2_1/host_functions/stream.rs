@@ -4,8 +4,8 @@ use wasmtime::AsContextMut;
 
 use crate::abi::v0_2_1::host_functions::Failure;
 use crate::abi::v0_2_1::host_functions::call::{from_embedder, with_stream};
+use crate::abi::v0_2_1::state::HostState;
 use crate::abi::v0_2_1::types::{Status, StreamType};
-use crate::runtime::HostState;
 
 pub(super) fn proxy_continue_stream(
     ctx: &mut impl AsContextMut<Data = HostState>,
@@ -33,12 +33,12 @@ pub(super) fn proxy_close_stream(
 mod tests {
     use super::*;
     use crate::abi::v0_2_1::AbiAccess;
+    use crate::abi::v0_2_1::state::Instance;
     use crate::abi::v0_2_1::test_support::stream::Operation;
     use crate::abi::v0_2_1::test_support::{
         RecordingStream, bare, engine, hosted, outcome, status, unhosted,
     };
     use crate::abi::v0_2_1::{Callback, NoStream};
-    use crate::runtime::Instance;
 
     const GUEST: &str = r#"(module
         (import "env" "proxy_continue_stream" (func $resume (param i32) (result i32)))

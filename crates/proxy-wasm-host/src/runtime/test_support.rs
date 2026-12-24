@@ -20,7 +20,7 @@ pub(crate) fn engine() -> Engine {
 }
 
 /// A linker that offers no import.
-pub(crate) fn linker(engine: &Engine) -> Linker<HostState> {
+pub(crate) fn linker(engine: &Engine) -> Linker<HostState<()>> {
     Linker::new(engine.wasmtime())
 }
 
@@ -31,19 +31,13 @@ pub(crate) fn wat_bytes(wat: &str) -> Vec<u8> {
 
 /// An instance of `wat` with no import, an empty state slot, and the default
 /// limits.
-pub(crate) fn instance(engine: &Engine, wat: &str) -> Result<Instance, Error> {
+pub(crate) fn instance(engine: &Engine, wat: &str) -> Result<Instance<()>, Error> {
     let module = Module::new(engine, &wat_bytes(wat))?;
     instance_from(engine, &module)
 }
 
 /// An instance of `module` with no import, an empty state slot, and the
 /// default limits.
-pub(crate) fn instance_from(engine: &Engine, module: &Module) -> Result<Instance, Error> {
-    Instance::new(
-        engine,
-        &linker(engine),
-        module,
-        Box::new(()),
-        &Limits::default(),
-    )
+pub(crate) fn instance_from(engine: &Engine, module: &Module) -> Result<Instance<()>, Error> {
+    Instance::new(engine, &linker(engine), module, (), &Limits::default())
 }
